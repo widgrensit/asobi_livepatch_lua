@@ -48,8 +48,15 @@ yourself" card, so the page is safe to ship first.
 ## Guest auth (no-account play)
 
 The browser demo authenticates anonymously via `POST /api/v1/auth/guest`, so
-visitors never create an account. That is opt-in and the asobi_lua image does
-not expose it yet (see widgrensit/asobi_lua#80): until it does, `/auth/guest`
-404s and the widget shows the self-host card. Once the image wires
-`ASOBI_GUEST_AUTH` + `ASOBI_GUEST_VERIFIER_PEPPER`, set them on the `asobi`
-service to turn guest play on.
+visitors never create an account. That is opt-in; enable it on the `asobi`
+service:
+
+```yaml
+    environment:
+      ASOBI_GUEST_AUTH: "true"
+      ASOBI_GUEST_VERIFIER_PEPPER: "<a base64 pepper, e.g. openssl rand -base64 48>"
+```
+
+Use a base64/hex pepper from at least 32 random bytes - a shorter or
+raw-bytes value fails closed (guest auth stays off). Until the env has guest
+auth on, `/auth/guest` 404s and the widget shows the self-host card.
