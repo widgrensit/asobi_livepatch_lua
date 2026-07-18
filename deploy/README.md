@@ -44,3 +44,12 @@ Then point the site at it - in `asobi_site`'s `sys.config`:
 
 Until that host is live, the samples-page widget falls back to a "run it
 yourself" card, so the page is safe to ship first.
+
+## Guest auth (no-account play)
+
+The browser demo authenticates anonymously via `POST /api/v1/auth/guest`, so
+visitors never create an account. That is opt-in and the asobi_lua image does
+not expose it yet (see widgrensit/asobi_lua#80): until it does, `/auth/guest`
+404s and the widget shows the self-host card. Once the image wires
+`ASOBI_GUEST_AUTH` + `ASOBI_GUEST_VERIFIER_PEPPER`, set them on the `asobi`
+service to turn guest play on.
