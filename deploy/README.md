@@ -1,0 +1,46 @@
+# Hosting the Live Patch showcase
+
+The in-browser demo on asobi.dev/docs/samples needs a backend that **actually
+hot-reloads**, so it runs on a small volume-mounted box - not on Asobi managed
+cloud.
+
+## Why not Asobi cloud?
+
+Managed Asobi envs run a **sealed bundle**: the Lua is fetched and extracted once
+at boot, and `ASOBI_LUA_RELOAD=off`. A deploy ships a new bundle *generation*,
+which redeploys the (single-node) env - a restart that drops connections. That is
+the opposite of what this demo shows.
+
+The live in-place hot-reload the demo proves - the running match re-scores while
+players stay connected - is a **self-host / volume-mount** capability. So the
+showcase runs where that capability is real.
+
+## Run the showcase
+
+```bash
+docker compose -f deploy/docker-compose.showcase.yml up -d
+```
+
+This starts Postgres, the `asobi_lua` runtime with the game on a writable volume
+(`ASOBI_LUA_RELOAD=auto`), and a `patcher` sidecar that rotates the scoring rule
+(flat -> speed -> streak) every 18s by swapping `score.lua` and touching
+`match.lua`. Visitors watch the rule change live, no terminal needed.
+
+## Put it behind TLS
+
+Terminate TLS in front (e.g. Caddy) and publish it as `livepatch.asobi.dev`:
+
+```
+livepatch.asobi.dev {
+    reverse_proxy localhost:8086
+}
+```
+
+Then point the site at it - in `asobi_site`'s `sys.config`:
+
+```erlang
+{asobi_site, [{livepatch_demo_host, <<"livepatch.asobi.dev">>}]}
+```
+
+Until that host is live, the samples-page widget falls back to a "run it
+yourself" card, so the page is safe to ship first.

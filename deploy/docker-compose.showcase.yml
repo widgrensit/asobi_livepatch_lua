@@ -1,0 +1,73 @@
+# Showcase deployment for the in-browser Live Patch demo on asobi.dev/docs/samples.
+# Same game as the top-level compose, plus a "patcher" sidecar that rotates the
+# scoring rule on a timer so visitors see a live hot-reload without touching a
+# terminal. Run this on a small VM, put TLS in front (e.g. Caddy) as
+# livepatch.asobi.dev, and point the site's livepatch_demo_host at it.
+#
+# Hot-reload needs mtime polling, so this is a volume-mounted deployment - NOT a
+# sealed-bundle managed env (which runs ASOBI_LUA_RELOAD=off).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: livepatch
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  asobi:
+    image: ghcr.io/widgrensit/asobi_lua:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8086:8086"
+    volumes:
+      - game:/app/game
+    environment:
+      ASOBI_PORT: "8086"
+      ASOBI_NODE_HOST: "127.0.0.1"
+      ERLANG_COOKIE: livepatch_showcase
+      ASOBI_LUA_RELOAD: "auto"
+      ASOBI_DB_HOST: postgres
+      ASOBI_DB_NAME: livepatch
+      ASOBI_DB_USER: postgres
+      ASOBI_DB_PASSWORD: postgres
+
+  # Seeds the shared game volume from the repo's lua/, then rotates the scoring
+  # rule every 18s (flat -> speed -> streak -> ...), atomically swapping score.lua
+  # and touching match.lua so the running matches hot-reload it.
+  patcher:
+    image: busybox:1.36
+    depends_on:
+      - asobi
+    volumes:
+      - game:/app/game
+      - ../lua:/seed:ro
+    command:
+      - /bin/sh
+      - -c
+      - |
+        cp -f /seed/config.lua /seed/match.lua /app/game/
+        mkdir -p /app/game/rules
+        cp -f /seed/rules/*.lua /app/game/rules/
+        cp -f /seed/rules/flat.lua /app/game/score.lua
+        while true; do
+          for r in speed streak flat; do
+            sleep 18
+            cp -f "/app/game/rules/$$r.lua" /app/game/.score.tmp
+            mv /app/game/.score.tmp /app/game/score.lua
+            touch /app/game/match.lua
+            echo "patched -> $$r"
+          done
+        done
+
+volumes:
+  pgdata:
+  game:
